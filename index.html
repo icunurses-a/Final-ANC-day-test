@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Nursing Exam Platform</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        /* Theme Variables */
+        :root {
+            --theme-midnight-bg: #0f172a; --theme-midnight-text: #f8fafc; --theme-midnight-card: #1e293b; --theme-midnight-accent: #0ea5e9;
+            --theme-dawn-bg: #fff7ed; --theme-dawn-text: #431407; --theme-dawn-card: #ffedd5; --theme-dawn-accent: #f97316;
+            --theme-ocean-bg: #f0fdfa; --theme-ocean-text: #134e4a; --theme-ocean-card: #ccfbf1; --theme-ocean-accent: #14b8a6;
+            --theme-forest-bg: #f7fee7; --theme-forest-text: #3f6212; --theme-forest-card: #ecfccb; --theme-forest-accent: #84cc16;
+            --theme-ember-bg: #fef2f2; --theme-ember-text: #7f1d1d; --theme-ember-card: #fee2e2; --theme-ember-accent: #ef4444;
+        }
+
+        body { font-family: system-ui, -apple-system, sans-serif; transition: background-color 0.3s, color 0.3s; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(150, 150, 150, 0.5); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(150, 150, 150, 0.8); }
+
+        /* Canvas Overlay */
+        #celebration-canvas { pointer-events: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 9999; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    <canvas id="celebration-canvas"></canvas>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback, useRef } = React;
+
+        // --- ICONS (Inline SVGs) ---
+        const IconCheck = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>;
+        const IconX = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" /></svg>;
+        const IconFlag = ({ className = "w-6 h-6", filled = false }) => <svg className={className} fill={filled ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" /></svg>;
+        const IconSkip = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>;
+        const IconHint = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" /></svg>;
+        const IconMenu = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" /></svg>;
+        const IconSettings = ({ className = "w-6 h-6" }) => <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>;
+        
+        // --- DATA: 35 MCQs ---
+        const RAW_QUESTIONS = [
+            // Topic 1: Genitourinary Infections (12 Qs)
+            { id: 1, topic: "Genitourinary Infections", text: "Which microorganism is responsible for the majority of uncomplicated lower urinary tract infections?", options: [{text: "Staphylococcus saprophyticus", isCorrect: false}, {text: "Escherichia coli", isCorrect: true}, {text: "Pseudomonas aeruginosa", isCorrect: false}, {text: "Klebsiella pneumoniae", isCorrect: false}], rationale: "Escherichia coli (E. coli) accounts for 80% to 90% of uncomplicated UTIs due to its presence in the GI tract and proximity to the urethra.", hint: "Think about the normal flora of the gastrointestinal tract." },
+            { id: 2, topic: "Genitourinary Infections", text: "A female patient complains of burning on urination, frequency, and urgency. Which condition is most likely?", options: [{text: "Pyelonephritis", isCorrect: false}, {text: "Cystitis", isCorrect: true}, {text: "Urolithiasis", isCorrect: false}, {text: "Glomerulonephritis", isCorrect: false}], rationale: "Cystitis (lower UTI) typically presents with dysuria (burning), frequency, and urgency. Pyelonephritis typically adds systemic signs like fever and flank pain.", hint: "These are classic signs of lower urinary tract inflammation." },
+            { id: 3, topic: "Genitourinary Infections", text: "Which factor significantly increases the risk of complicated UTIs in hospitalized patients?", options: [{text: "High fluid intake", isCorrect: false}, {text: "Indwelling urinary catheters", isCorrect: true}, {text: "Ambulation", isCorrect: false}, {text: "High fiber diet", isCorrect: false}], rationale: "Catheter-associated urinary tract infections (CAUTIs) are the most common healthcare-associated infections.", hint: "Think about foreign objects introduced into the sterile urinary tract." },
+            { id: 4, topic: "Genitourinary Infections", text: "What is a characteristic clinical manifestation specifically indicating acute pyelonephritis rather than cystitis?", options: [{text: "Dysuria", isCorrect: false}, {text: "Costovertebral angle (CVA) tenderness", isCorrect: true}, {text: "Nocturia", isCorrect: false}, {text: "Hematuria", isCorrect: false}], rationale: "CVA tenderness, flank pain, high fever, and chills are systemic signs indicating the infection has ascended to the kidneys (pyelonephritis).", hint: "Where are the kidneys located anatomically?" },
+            { id: 5, topic: "Genitourinary Infections", text: "Which instruction is crucial for a nurse to include in discharge teaching for a female patient preventing recurrent UTIs?", options: [{text: "Wipe from back to front after toileting", isCorrect: false}, {text: "Void every 6 to 8 hours", isCorrect: false}, {text: "Drink liberal amounts of fluids daily", isCorrect: true}, {text: "Take tub baths instead of showers", isCorrect: false}], rationale: "Liberal fluid intake flushes bacteria from the urinary tract. Females should wipe front to back, void every 2-3 hours, and prefer showers.", hint: "What action helps 'flush out' the urinary system?" },
+            { id: 6, topic: "Genitourinary Infections", text: "What finding on a urinalysis is highly indicative of a urinary tract infection?", options: [{text: "Positive leukocyte esterase and nitrites", isCorrect: true}, {text: "High specific gravity", isCorrect: false}, {text: "Presence of glucose and ketones", isCorrect: false}, {text: "High level of urobilinogen", isCorrect: false}], rationale: "Leukocyte esterase indicates white blood cells (pus/infection), and nitrites indicate the presence of bacteria that reduce nitrates.", hint: "Look for markers of white blood cells and bacterial metabolism." },
+            { id: 7, topic: "Genitourinary Infections", text: "Why are older adult men at an increased risk for developing UTIs compared to younger men?", options: [{text: "Decreased fluid intake", isCorrect: false}, {text: "Prostatic hypertrophy causing urinary stasis", isCorrect: true}, {text: "Increased sexual activity", isCorrect: false}, {text: "Loss of bladder tone", isCorrect: false}], rationale: "Benign Prostatic Hyperplasia (BPH) causes incomplete bladder emptying and urinary stasis, a prime breeding ground for bacteria.", hint: "What structural gland change occurs as men age?" },
+            { id: 8, topic: "Genitourinary Infections", text: "A patient is prescribed Pyridium (phenazopyridine) for a UTI. What must the nurse teach the patient?", options: [{text: "It will cure the infection within 3 days", isCorrect: false}, {text: "It may turn the urine a red-orange color", isCorrect: true}, {text: "Take it on an empty stomach", isCorrect: false}, {text: "It may cause severe bradycardia", isCorrect: false}], rationale: "Phenazopyridine is a urinary analgesic (not an antibiotic) that relieves dysuria but harmlessly turns urine orange-red.", hint: "Consider the visual side effects of this specific urinary analgesic." },
+            { id: 9, topic: "Genitourinary Infections", text: "Which anatomical factor primarily explains why women are more susceptible to UTIs than men?", options: [{text: "Shorter urethra", isCorrect: true}, {text: "Larger bladder capacity", isCorrect: false}, {text: "Proximity of kidneys to the skin", isCorrect: false}, {text: "Lack of prostate gland", isCorrect: false}], rationale: "The female urethra is significantly shorter (about 1.5 to 2 inches), providing a shorter pathway for bacteria to reach the bladder.", hint: "Think about the distance bacteria must travel to reach the bladder." },
+            { id: 10, topic: "Genitourinary Infections", text: "In a patient with suspected urosepsis, which assessment finding requires immediate intervention?", options: [{text: "Temperature of 38.2°C (100.8°F)", isCorrect: false}, {text: "Blood pressure of 85/50 mmHg", isCorrect: true}, {text: "Heart rate of 88 bpm", isCorrect: false}, {text: "Urine output of 45 mL/hr", isCorrect: false}], rationale: "Hypotension (BP 85/50) is a sign of septic shock, a life-threatening complication of severe UTI requiring immediate fluid resuscitation and vasopressors.", hint: "Which vital sign indicates impending shock?" },
+            { id: 11, topic: "Genitourinary Infections", text: "What is the proper method for collecting a urine specimen for culture and sensitivity?", options: [{text: "First morning void collected in a clean cup", isCorrect: false}, {text: "Clean-catch midstream collection in a sterile container", isCorrect: true}, {text: "24-hour urine collection", isCorrect: false}, {text: "Collecting urine directly from a catheter drainage bag", isCorrect: false}], rationale: "A clean-catch midstream collection minimizes contamination from normal urethral/perineal flora. Urine from a drainage bag is stagnant and contaminated.", hint: "You want a sample that represents the bladder, not the distal urethra or a dirty bag." },
+            { id: 12, topic: "Genitourinary Infections", text: "Which dietary irritant should a patient with cystitis be advised to avoid?", options: [{text: "Cranberry juice", isCorrect: false}, {text: "Caffeine and alcohol", isCorrect: true}, {text: "Vitamin C supplements", isCorrect: false}, {text: "Dairy products", isCorrect: false}], rationale: "Caffeine, alcohol, citrus juices, and spicy foods are known bladder irritants that can exacerbate dysuria and urgency.", hint: "Think about common beverages that act as mild diuretics and irritants." },
+            
+            // Topic 2: Kidney Disorders (12 Qs)
+            { id: 13, topic: "Kidney Disorders", text: "Which laboratory value is the most accurate indicator of renal function?", options: [{text: "Blood Urea Nitrogen (BUN)", isCorrect: false}, {text: "Serum Creatinine", isCorrect: true}, {text: "Serum Potassium", isCorrect: false}, {text: "Urine Specific Gravity", isCorrect: false}], rationale: "Serum creatinine is a waste product of muscle metabolism and is exclusively excreted by the kidneys. It does not fluctuate with protein intake or hydration status like BUN does.", hint: "Look for the marker that relies solely on kidney excretion, not diet or hydration." },
+            { id: 14, topic: "Kidney Disorders", text: "A patient with Chronic Kidney Disease (CKD) has a high potassium level. Which medication should the nurse anticipate administering?", options: [{text: "Sodium polystyrene sulfonate (Kayexalate)", isCorrect: true}, {text: "Epoetin alfa (Epogen)", isCorrect: false}, {text: "Calcium carbonate", isCorrect: false}, {text: "Furosemide (Lasix)", isCorrect: false}], rationale: "Kayexalate promotes the exchange of sodium for potassium in the GI tract, lowering serum potassium levels. Furosemide may not work in advanced CKD.", hint: "Which medication physically removes potassium via the GI tract?" },
+            { id: 15, topic: "Kidney Disorders", text: "What is a hallmark sign of nephrotic syndrome?", options: [{text: "Massive proteinuria", isCorrect: true}, {text: "Severe hematuria", isCorrect: false}, {text: "Hypotension", isCorrect: false}, {text: "Polyuria", isCorrect: false}], rationale: "Nephrotic syndrome is characterized by increased glomerular permeability leading to massive proteinuria (>3.5g/day), hypoalbuminemia, and edema.", hint: "Think about large molecules escaping through a damaged glomerular membrane." },
+            { id: 16, topic: "Kidney Disorders", text: "A patient is experiencing Prerenal Acute Kidney Injury (AKI). What is the most likely cause?", options: [{text: "Nephrotoxic medications", isCorrect: false}, {text: "Prostate enlargement", isCorrect: false}, {text: "Severe dehydration or hemorrhage", isCorrect: true}, {text: "Glomerulonephritis", isCorrect: false}], rationale: "Prerenal AKI is caused by decreased blood flow (perfusion) to the kidneys, such as in hypovolemia, shock, or severe dehydration.", hint: "Prerenal means the problem originates 'before' the kidney itself." },
+            { id: 17, topic: "Kidney Disorders", text: "Why is anemia a common complication in patients with Chronic Kidney Disease (CKD)?", options: [{text: "Increased destruction of red blood cells", isCorrect: false}, {text: "Decreased production of erythropoietin", isCorrect: true}, {text: "Inadequate dietary iron intake", isCorrect: false}, {text: "Chronic gastrointestinal bleeding", isCorrect: false}], rationale: "The kidneys produce erythropoietin, a hormone that stimulates the bone marrow to produce RBCs. In CKD, this production drops significantly.", hint: "What hormone do the kidneys produce to stimulate bone marrow?" },
+            { id: 18, topic: "Kidney Disorders", text: "During peritoneal dialysis, the nurse notes the drainage fluid is cloudy. What should the nurse suspect?", options: [{text: "Normal finding", isCorrect: false}, {text: "Peritonitis", isCorrect: true}, {text: "Bowel perforation", isCorrect: false}, {text: "Inadequate dialysate dwell time", isCorrect: false}], rationale: "Cloudy dialysate drainage is an early and primary sign of peritonitis, a severe complication of peritoneal dialysis.", hint: "Cloudiness implies the presence of white blood cells/bacteria." },
+            { id: 19, topic: "Kidney Disorders", text: "Which assessment finding indicates a patent arteriovenous (AV) fistula for hemodialysis?", options: [{text: "Absence of a bruit", isCorrect: false}, {text: "Presence of a thrill and bruit", isCorrect: true}, {text: "Redness and swelling at the site", isCorrect: false}, {text: "Coolness in the distal extremity", isCorrect: false}], rationale: "A functioning AV fistula should have a palpable thrill (buzzing sensation) and an auscultated bruit (swishing sound) due to turbulent arterial blood flow into the vein.", hint: "You should feel a buzz and hear a swish." },
+            { id: 20, topic: "Kidney Disorders", text: "What dietary modification is essential for a patient with advanced Chronic Kidney Disease (pre-dialysis)?", options: [{text: "High protein, high potassium", isCorrect: false}, {text: "Low protein, low potassium, low phosphorus", isCorrect: true}, {text: "High sodium, low fluid", isCorrect: false}, {text: "Low carbohydrate, high fat", isCorrect: false}], rationale: "Pre-dialysis CKD requires limiting protein to slow disease progression (reduce urea waste), and limiting K and P because the kidneys cannot excrete them.", hint: "Think about restricting things the kidney struggles to filter out." },
+            { id: 21, topic: "Kidney Disorders", text: "A patient with acute glomerulonephritis often has a history of which recent infection?", options: [{text: "Staphylococcal skin infection", isCorrect: false}, {text: "Streptococcal throat infection", isCorrect: true}, {text: "Viral pneumonia", isCorrect: false}, {text: "Gastrointestinal rotavirus", isCorrect: false}], rationale: "Acute poststreptococcal glomerulonephritis (APSGN) commonly occurs 1-2 weeks after a Group A beta-hemolytic strep infection (like strep throat).", hint: "Think of a common childhood throat infection." },
+            { id: 22, topic: "Kidney Disorders", text: "What is the primary intervention for a patient presenting with kidney stones (urolithiasis)?", options: [{text: "Restrict fluid intake", isCorrect: false}, {text: "Administer opioid analgesics", isCorrect: true}, {text: "Encourage complete bed rest", isCorrect: false}, {text: "Administer IV antibiotics", isCorrect: false}], rationale: "Renal colic (stone pain) is excruciating. Pain management is the immediate priority, followed by encouraging fluids to help flush the stone.", hint: "Consider the patient's immediate comfort and the severity of renal colic." },
+            { id: 23, topic: "Kidney Disorders", text: "In the oliguric phase of Acute Kidney Injury, which fluid/electrolyte imbalance is most dangerous?", options: [{text: "Hypernatremia", isCorrect: false}, {text: "Hyperkalemia", isCorrect: true}, {text: "Hypocalcemia", isCorrect: false}, {text: "Hypomagnesemia", isCorrect: false}], rationale: "The kidneys cannot excrete potassium. Hyperkalemia can lead to fatal cardiac dysrhythmias (e.g., ventricular fibrillation).", hint: "Which electrolyte is most closely tied to fatal cardiac arrhythmias?" },
+            { id: 24, topic: "Kidney Disorders", text: "Which medication should a hemodialysis patient generally withhold on the morning of dialysis?", options: [{text: "Phosphate binders", isCorrect: false}, {text: "Antihypertensives", isCorrect: true}, {text: "Insulin", isCorrect: false}, {text: "Vitamin D supplements", isCorrect: false}], rationale: "Dialysis removes fluid and can cause hypotension. Taking antihypertensives prior can cause severe hemodynamic instability during the procedure.", hint: "What does the dialysis machine physically remove that affects blood pressure?" },
+
+            // Topic 3: Oncology Nursing, Symptoms & Psychosocial (11 Qs)
+            { id: 25, topic: "Oncology & Symptom Mgmt", text: "Which nursing intervention is best for managing cancer-related fatigue?", options: [{text: "Encourage strict bed rest", isCorrect: false}, {text: "Cluster care activities to allow rest periods", isCorrect: true}, {text: "Administer sedatives", isCorrect: false}, {text: "Provide large, heavy meals", isCorrect: false}], rationale: "Clustering care conserves the patient's energy. Strict bed rest can worsen deconditioning, and large meals require more energy to digest.", hint: "How can the nurse organize their tasks to help the patient conserve energy?" },
+            { id: 26, topic: "Oncology & Symptom Mgmt", text: "A patient undergoing chemotherapy is experiencing severe nausea and vomiting. When should the nurse administer antiemetics?", options: [{text: "Only when the patient complains of nausea", isCorrect: false}, {text: "Immediately after meals", isCorrect: false}, {text: "Prophylactically before chemotherapy and on a schedule", isCorrect: true}, {text: "Once a day at bedtime", isCorrect: false}], rationale: "Antiemetics are most effective when given prophylactically before treatment and scheduled regularly to prevent the onset of nausea.", hint: "Prevention is better than treating the symptom once it starts." },
+            { id: 27, topic: "Oncology & Symptom Mgmt", text: "To prevent or manage malnutrition in a patient with cancer, the nurse should recommend:", options: [{text: "Drinking large amounts of water with meals", isCorrect: false}, {text: "Eating small, frequent, high-protein and high-calorie meals", isCorrect: true}, {text: "Sticking to a strict vegetarian diet", isCorrect: false}, {text: "Fasting intermittently to 'starve' the tumor", isCorrect: false}], rationale: "Small, frequent, nutrient-dense meals are easier to tolerate and help combat anorexia and cachexia associated with cancer.", hint: "Think about maximizing caloric intake without overwhelming the patient's appetite." },
+            { id: 28, topic: "Oncology & Symptom Mgmt", text: "A patient develops stomatitis (oral mucositis) from chemotherapy. Which mouth care instruction is appropriate?", options: [{text: "Use a commercial mouthwash with alcohol", isCorrect: false}, {text: "Brush teeth vigorously with a hard-bristle brush", isCorrect: false}, {text: "Rinse the mouth frequently with a warm saline solution", isCorrect: true}, {text: "Eat spicy foods to numb the pain", isCorrect: false}], rationale: "Saline or sodium bicarbonate rinses soothe the mucosa. Alcohol and spicy foods irritate it, and hard brushes cause trauma.", hint: "The oral mucosa is extremely fragile and inflamed. Choose the gentlest option." },
+            { id: 29, topic: "Oncology & Symptom Mgmt", text: "When addressing psychosocial distress in a newly diagnosed cancer patient, the most appropriate initial action is to:", options: [{text: "Reassure them that everything will be fine", isCorrect: false}, {text: "Assess their coping mechanisms and support systems", isCorrect: true}, {text: "Immediately refer them to a psychiatrist", isCorrect: false}, {text: "Avoid talking about the diagnosis unless they bring it up", isCorrect: false}], rationale: "Assessment is the first step of the nursing process. Understanding their current coping and support guides further interventions.", hint: "What is always the first step in the nursing process?" },
+            { id: 30, topic: "Oncology & Symptom Mgmt", text: "Which finding defines 'cachexia' in an oncology patient?", options: [{text: "Severe, unremitting bone pain", isCorrect: false}, {text: "Profound state of malnutrition and muscle wasting", isCorrect: true}, {text: "Complete loss of hair (alopecia)", isCorrect: false}, {text: "A drop in all three blood cell lines", isCorrect: false}], rationale: "Cachexia is a complex metabolic syndrome characterized by severe muscle wasting and weight loss that cannot be fully reversed by conventional nutritional support.", hint: "Think about severe, systemic nutritional decline." },
+            { id: 31, topic: "Oncology & Symptom Mgmt", text: "A cancer patient is experiencing thrombocytopenia. Which nursing intervention takes priority?", options: [{text: "Institute bleeding precautions", isCorrect: true}, {text: "Place the patient in reverse isolation", isCorrect: false}, {text: "Administer supplemental oxygen", isCorrect: false}, {text: "Encourage high-impact exercise", isCorrect: false}], rationale: "Thrombocytopenia is a low platelet count, putting the patient at high risk for spontaneous bleeding. Infection precautions are for neutropenia.", hint: "What do platelets do in the blood?" },
+            { id: 32, topic: "Oncology & Symptom Mgmt", text: "Which strategy helps manage diarrhea caused by radiation therapy to the pelvis?", options: [{text: "Increasing intake of raw fruits and vegetables", isCorrect: false}, {text: "Administering prescribed antidiarrheals and eating a low-residue diet", isCorrect: true}, {text: "Drinking hot coffee to soothe the bowel", isCorrect: false}, {text: "Eating high-fiber cereals every morning", isCorrect: false}], rationale: "A low-residue diet limits roughage that stimulates bowel motility. Antidiarrheals help slow transit time.", hint: "You want to 'rest' the bowel and slow things down." },
+            { id: 33, topic: "Oncology & Symptom Mgmt", text: "What is an appropriate goal for palliative care in advanced cancer?", options: [{text: "To aggressively treat and cure the disease", isCorrect: false}, {text: "To improve the quality of life and relieve suffering", isCorrect: true}, {text: "To hasten death when pain is unbearable", isCorrect: false}, {text: "To focus solely on extending life expectancy", isCorrect: false}], rationale: "Palliative care focuses on symptom management, psychosocial support, and optimizing the quality of life, not curing the illness or hastening death.", hint: "Think about comfort and holistic well-being rather than a cure." },
+            { id: 34, topic: "Oncology & Symptom Mgmt", text: "A patient undergoing radiation therapy develops dry desquamation (dry, peeling skin) at the site. The nurse should teach the patient to:", options: [{text: "Scrub the area vigorously in the shower", isCorrect: false}, {text: "Apply ice packs to the site for 20 minutes daily", isCorrect: false}, {text: "Use mild soap and apply non-scented, hydrophilic lotions", isCorrect: true}, {text: "Apply heating pads to promote circulation", isCorrect: false}], rationale: "The skin is fragile. Gentle cleansing and moisturizing with approved, non-irritating lotions prevent further breakdown. Heat and ice are contraindicated.", hint: "Treat the irradiated skin as if it were a severe sunburn." },
+            { id: 35, topic: "Oncology & Symptom Mgmt", text: "If a patient with terminal cancer expresses a desire to talk about dying, the nurse should:", options: [{text: "Change the subject to something cheerful", isCorrect: false}, {text: "Tell the family to come immediately", isCorrect: false}, {text: "Sit down, listen actively, and encourage them to share their feelings", isCorrect: true}, {text: "Call the hospital chaplain to take over the conversation", isCorrect: false}], rationale: "Active listening and providing a safe space for the patient to express fears and thoughts about death are essential psychosocial nursing interventions.", hint: "Be present and allow the patient to guide the conversation without avoidance." }
+        ];
+
+        // --- HELPER FUNCTIONS ---
+        const shuffleArray = (array) => {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        };
+
+        const formatTime = (seconds) => {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        };
+
+        const THEMES = {
+            midnight: { bg: 'var(--theme-midnight-bg)', text: 'var(--theme-midnight-text)', card: 'var(--theme-midnight-card)', accent: 'var(--theme-midnight-accent)' },
+            dawn: { bg: 'var(--theme-dawn-bg)', text: 'var(--theme-dawn-text)', card: 'var(--theme-dawn-card)', accent: 'var(--theme-dawn-accent)' },
+            ocean: { bg: 'var(--theme-ocean-bg)', text: 'var(--theme-ocean-text)', card: 'var(--theme-ocean-card)', accent: 'var(--theme-ocean-accent)' },
+            forest: { bg: 'var(--theme-forest-bg)', text: 'var(--theme-forest-text)', card: 'var(--theme-forest-card)', accent: 'var(--theme-forest-accent)' },
+            ember: { bg: 'var(--theme-ember-bg)', text: 'var(--theme-ember-text)', card: 'var(--theme-ember-card)', accent: 'var(--theme-ember-accent)' },
+        };
+
+        const OPTION_STYLES = {
+            none: ['', '', '', ''],
+            letters: ['A', 'B', 'C', 'D'],
+            circles: ['🔴', '🔵', '🟡', '🟢'],
+            animals: ['🐶', '🐱', '🐭', '🐹'],
+            food: ['🍎', '🍔', '🍕', '🌮'],
+            objects: ['🚗', '📱', '💻', '⌚']
+        };
+
+        // --- CELEBRATION ENGINE (Vanilla JS Canvas) ---
+        const fireCelebration = (type) => {
+            if (type === 'none') return;
+            const canvas = document.getElementById('celebration-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            let particles = [];
+            let animationId;
+
+            const colors = ['#f43f5e', '#3b82f6', '#10b981', '#f59e0b', '#a855f7'];
+
+            class Particle {
+                constructor(x, y, type) {
+                    this.x = x; this.y = y; this.type = type;
+                    this.color = colors[Math.floor(Math.random() * colors.length)];
+                    this.life = 1; this.decay = Math.random() * 0.02 + 0.01;
+                    
+                    if (type === 'confetti') {
+                        this.vx = (Math.random() - 0.5) * 10;
+                        this.vy = (Math.random() - 1) * 10 - 5;
+                        this.size = Math.random() * 10 + 5;
+                        this.angle = Math.random() * 360;
+                        this.spin = (Math.random() - 0.5) * 10;
+                    } else if (type === 'fireworks' || type === 'stars') {
+                        const angle = Math.random() * Math.PI * 2;
+                        const speed = Math.random() * 10 + 2;
+                        this.vx = Math.cos(angle) * speed;
+                        this.vy = Math.sin(angle) * speed;
+                        this.size = type === 'stars' ? Math.random() * 15 + 5 : Math.random() * 4 + 2;
+                        this.angle = 0; this.spin = 5;
+                    }
+                }
+                update() {
+                    this.x += this.vx; this.y += this.vy;
+                    if (this.type === 'confetti') { this.vy += 0.2; this.angle += this.spin; } // gravity
+                    if (this.type === 'fireworks') { this.vy += 0.1; } // slight gravity
+                    this.life -= this.decay;
+                }
+                draw(ctx) {
+                    ctx.save();
+                    ctx.translate(this.x, this.y);
+                    ctx.rotate(this.angle * Math.PI / 180);
+                    ctx.globalAlpha = Math.max(0, this.life);
+                    ctx.fillStyle = this.color;
+                    if (this.type === 'confetti') {
+                        ctx.fillRect(-this.size/2, -this.size/2, this.size, this.size);
+                    } else if (this.type === 'fireworks') {
+                        ctx.beginPath(); ctx.arc(0, 0, this.size, 0, Math.PI * 2); ctx.fill();
+                    } else if (this.type === 'stars') {
+                        ctx.beginPath();
+                        for (let i = 0; i < 5; i++) {
+                            ctx.lineTo(Math.cos((18+i*72)/180*Math.PI)*this.size, -Math.sin((18+i*72)/180*Math.PI)*this.size);
+                            ctx.lineTo(Math.cos((54+i*72)/180*Math.PI)*this.size/2, -Math.sin((54+i*72)/180*Math.PI)*this.size/2);
+                        }
+                        ctx.closePath(); ctx.fill();
+                    }
+                    ctx.restore();
+                }
+            }
+
+            // Checkmark animation state
+            let checkProgress = 0;
+
+            if (type === 'confetti') {
+                for(let i=0; i<150; i++) particles.push(new Particle(window.innerWidth/2, window.innerHeight, 'confetti'));
+            } else if (type === 'fireworks') {
+                const burstX = Math.random() * window.innerWidth;
+                const burstY = window.innerHeight * 0.3;
+                for(let i=0; i<100; i++) particles.push(new Particle(burstX, burstY, 'fireworks'));
+            } else if (type === 'stars') {
+                for(let i=0; i<50; i++) particles.push(new Particle(window.innerWidth/2, window.innerHeight/2, 'stars'));
+            }
+
+            const animate = () => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                if (type === 'checkmark') {
+                    checkProgress += 0.05;
+                    ctx.save();
+                    ctx.translate(canvas.width/2, canvas.height/2);
+                    ctx.scale(Math.min(checkProgress * 2, 1), Math.min(checkProgress * 2, 1));
+                    ctx.strokeStyle = '#10b981'; ctx.lineWidth = 15; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(-40, 0); ctx.lineTo(-10, 30); ctx.lineTo(50, -40);
+                    ctx.globalAlpha = Math.max(0, 1 - (checkProgress > 1 ? (checkProgress - 1) : 0));
+                    ctx.stroke();
+                    ctx.restore();
+                    if (checkProgress < 2) animationId = requestAnimationFrame(animate);
+                    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+
+                particles.forEach(p => { p.update(); p.draw(ctx); });
+                particles = particles.filter(p => p.life > 0);
+                if (particles.length > 0) {
+                    animationId = requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            };
+            animate();
+        };
+
+        // --- MAIN APP COMPONENT ---
+        const App = () => {
+            // -- State --
+            const [view, setView] = useState('settings'); // settings, playing, results
+            
+            // Settings
+            const [settings, setSettings] = useState({
+                mode: 'easy', // easy, comprehensive
+                qCount: '10', // 10, 20, 30, 90, all
+                theme: 'ocean', // midnight, dawn, ocean, forest, ember
+                celebration: 'confetti', // confetti, fireworks, stars, checkmark, none
+                timer: 'per-exam', // per-exam, per-question, off
+                timerSize: 'big', // small, big, extrabig
+                shuffleQuestions: true,
+                shuffleAnswers: true,
+                optionStyle: 'letters' // none, letters, circles, animals, food, objects
+            });
+
+            // Exam State
+            const [questions, setQuestions] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [answers, setAnswers] = useState({}); // { qIndex: selectedOptionIndex }
+            const [flagged, setFlagged] = useState(new Set());
+            const [skipped, setSkipped] = useState(new Set());
+            const [showHint, setShowHint] = useState(false);
+            const [timeRemaining, setTimeRemaining] = useState(0);
+            const [sidebarOpen, setSidebarOpen] = useState(true);
+            const [quickReviewOpen, setQuickReviewOpen] = useState(false);
+            const [quickReviewFilter, setQuickReviewFilter] = useState('all'); // all, flagged, wrong, skipped
+
+            // Derived
+            const currentQ = questions[currentIndex];
+            const isAnswered = answers[currentIndex] !== undefined;
+            const themeVars = THEMES[settings.theme];
+
+            // Setup Theme styling dynamically
+            useEffect(() => {
+                document.body.style.backgroundColor = themeVars.bg;
+                document.body.style.color = themeVars.text;
+            }, [settings.theme, themeVars]);
+
+            // --- Handlers ---
+            const startExam = (questionsToUse) => {
+                let activeBank = questionsToUse || RAW_QUESTIONS;
+                
+                // Limit count
+                if (settings.qCount !== 'all' && !questionsToUse) {
+                    activeBank = activeBank.slice(0, parseInt(settings.qCount));
+                }
+                
+                // Process Questions
+                let finalQuestions = activeBank.map(q => {
+                    let opts = [...q.options];
+                    if (settings.shuffleAnswers) opts = shuffleArray(opts);
+                    return { ...q, options: opts };
+                });
+                
+                if (settings.shuffleQuestions) {
+                    finalQuestions = shuffleArray(finalQuestions);
+                }
+
+                setQuestions(finalQuestions);
+                setCurrentIndex(0);
+                setAnswers({});
+                setFlagged(new Set());
+                setSkipped(new Set());
+                setShowHint(settings.mode === 'easy');
+                
+                // Timer Init
+                if (settings.timer === 'per-exam') {
+                    setTimeRemaining(finalQuestions.length * 60); // 1 min per q
+                } else if (settings.timer === 'per-question') {
+                    setTimeRemaining(60);
+                }
+                
+                setView('playing');
+            };
+
+            const handleAnswer = (optIndex) => {
+                if (isAnswered) return;
+                setAnswers(prev => ({ ...prev, [currentIndex]: optIndex }));
+                
+                // Remove from skipped if it was skipped
+                if (skipped.has(currentIndex)) {
+                    setSkipped(prev => { const next = new Set(prev); next.delete(currentIndex); return next; });
+                }
+
+                const isCorrect = currentQ.options[optIndex].isCorrect;
+                if (isCorrect) {
+                    fireCelebration(settings.celebration);
+                }
+            };
+
+            const handleNext = () => {
+                if (currentIndex < questions.length - 1) {
+                    setCurrentIndex(prev => prev + 1);
+                    setShowHint(settings.mode === 'easy');
+                    if (settings.timer === 'per-question') setTimeRemaining(60);
+                } else {
+                    setView('results');
+                }
+            };
+
+            const handleSkip = () => {
+                if (!isAnswered) {
+                    setSkipped(prev => new Set(prev).add(currentIndex));
+                }
+                handleNext();
+            };
+
+            const handleFlag = () => {
+                setFlagged(prev => {
+                    const next = new Set(prev);
+                    if (next.has(currentIndex)) next.delete(currentIndex);
+                    else next.add(currentIndex);
+                    return next;
+                });
+            };
+
+            const jumpToQuestion = (index) => {
+                setCurrentIndex(index);
+                setShowHint(settings.mode === 'easy');
+                if (settings.timer === 'per-question') setTimeRemaining(60);
+                setQuickReviewOpen(false);
+            };
+
+            const retakeWrong = () => {
+                const wrongQs = questions.filter((q, idx) => answers[idx] !== undefined && !q.options[answers[idx]].isCorrect);
+                if (wrongQs.length > 0) {
+                    startExam(wrongQs);
+                }
+            };
+
+            // Keyboard Shortcuts
+            useEffect(() => {
+                if (view !== 'playing') return;
+                const handleKeyDown = (e) => {
+                    // Prevent if modal is open
+                    if (quickReviewOpen) return;
+
+                    const key = e.key.toLowerCase();
+                    if (!isAnswered) {
+                        if (key === '1' || key === 'a') currentQ.options[0] && handleAnswer(0);
+                        if (key === '2' || key === 'b') currentQ.options[1] && handleAnswer(1);
+                        if (key === '3' || key === 'c') currentQ.options[2] && handleAnswer(2);
+                        if (key === '4' || key === 'd') currentQ.options[3] && handleAnswer(3);
+                    }
+                    if (key === 'f') handleFlag();
+                    if (key === 'h' && settings.mode !== 'comprehensive') setShowHint(true);
+                    if (key === 's') handleSkip();
+                    if (key === 'arrowright' || key === 'enter') {
+                        if (isAnswered || skipped.has(currentIndex)) handleNext();
+                    }
+                };
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [view, currentQ, isAnswered, quickReviewOpen, currentIndex, skipped]);
+
+            // Timer Logic
+            useEffect(() => {
+                if (view !== 'playing' || settings.timer === 'off') return;
+                
+                const interval = setInterval(() => {
+                    setTimeRemaining(prev => {
+                        if (prev <= 1) {
+                            if (settings.timer === 'per-question') {
+                                handleSkip();
+                                return 60;
+                            } else {
+                                setView('results');
+                                clearInterval(interval);
+                                return 0;
+                            }
+                        }
+                        return prev - 1;
+                    });
+                }, 1000);
+                
+                return () => clearInterval(interval);
+            }, [view, settings.timer, currentIndex]);
+
+            // --- RENDER HELPERS ---
+            const renderTimer = () => {
+                if (settings.timer === 'off') return null;
+                const sizeClasses = {
+                    small: 'text-sm px-2 py-1',
+                    big: 'text-xl px-4 py-2 font-bold',
+                    extrabig: 'text-3xl px-6 py-3 font-extrabold'
+                }[settings.timerSize];
+                
+                const isLow = timeRemaining < 15;
+                
+                return (
+                    <div className={`rounded-full ${sizeClasses} ${isLow ? 'bg-red-500 text-white animate-pulse' : 'bg-opacity-20 bg-gray-500'}`} style={{ backgroundColor: isLow ? '' : themeVars.card }}>
+                        ⏱ {formatTime(timeRemaining)}
+                    </div>
+                );
+            };
+
+            const getScoreData = () => {
+                let correct = 0;
+                let wrong = 0;
+                let unans = 0;
+                questions.forEach((q, idx) => {
+                    if (answers[idx] !== undefined) {
+                        q.options[answers[idx]].isCorrect ? correct++ : wrong++;
+                    } else {
+                        unans++;
+                    }
+                });
+                return { correct, wrong, unans, total: questions.length, percent: Math.round((correct/questions.length)*100) || 0 };
+            };
+
+            // --- VIEWS ---
+            if (view === 'settings') {
+                return (
+                    <div className="min-h-screen p-8 max-w-5xl mx-auto flex flex-col gap-8 pb-20">
+                        <header className="text-center">
+                            <h1 className="text-4xl font-extrabold mb-4" style={{ color: themeVars.accent }}>Modern Nursing Exam Engine</h1>
+                            <p className="text-lg opacity-80">Customize your study experience</p>
+                        </header>
+
+                        <div className="grid md:grid-cols-2 gap-8">
+                            <div className="p-6 rounded-2xl shadow-xl transition-all" style={{ backgroundColor: themeVars.card }}>
+                                <h2 className="text-2xl font-bold mb-6 flex items-center gap-2"><IconSettings/> Exam Configuration</h2>
+                                
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-bold mb-1">Difficulty Mode</label>
+                                        <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.mode} onChange={e => setSettings({...settings, mode: e.target.value})}>
+                                            <option value="easy">Easy (Hints auto-shown)</option>
+                                            <option value="comprehensive">Comprehensive (No hints)</option>
+                                        </select>
+                                    </div>
+                                    <div className="flex gap-4">
+                                        <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Questions</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.qCount} onChange={e => setSettings({...settings, qCount: e.target.value})}>
+                                                <option value="10">10 Questions</option>
+                                                <option value="20">20 Questions</option>
+                                                <option value="30">30 Questions</option>
+                                                <option value="all">All (35)</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Theme</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.theme} onChange={e => setSettings({...settings, theme: e.target.value})}>
+                                                <option value="midnight">Midnight (Teal)</option>
+                                                <option value="dawn">Dawn (Orange)</option>
+                                                <option value="ocean">Ocean (Blue)</option>
+                                                <option value="forest">Forest (Green)</option>
+                                                <option value="ember">Ember (Red)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-4">
+                                         <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Timer</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.timer} onChange={e => setSettings({...settings, timer: e.target.value})}>
+                                                <option value="per-exam">Per Exam</option>
+                                                <option value="per-question">Per Question</option>
+                                                <option value="off">Off</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Timer Size</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.timerSize} onChange={e => setSettings({...settings, timerSize: e.target.value})} disabled={settings.timer==='off'}>
+                                                <option value="small">Small</option>
+                                                <option value="big">Big</option>
+                                                <option value="extrabig">Extra Big</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-4">
+                                        <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Celebration</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.celebration} onChange={e => setSettings({...settings, celebration: e.target.value})}>
+                                                <option value="confetti">Confetti</option>
+                                                <option value="fireworks">Fireworks</option>
+                                                <option value="stars">Stars</option>
+                                                <option value="checkmark">Checkmark</option>
+                                                <option value="none">None</option>
+                                            </select>
+                                        </div>
+                                        <div className="flex-1">
+                                            <label className="block text-sm font-bold mb-1">Option Style</label>
+                                            <select className="w-full p-2 rounded bg-white text-black border border-gray-300" value={settings.optionStyle} onChange={e => setSettings({...settings, optionStyle: e.target.value})}>
+                                                <option value="none">None</option>
+                                                <option value="letters">Letters (A/B/C/D)</option>
+                                                <option value="circles">Circles</option>
+                                                <option value="animals">Animals</option>
+                                                <option value="food">Food</option>
+                                                <option value="objects">Objects</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-6 pt-2">
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="checkbox" checked={settings.shuffleQuestions} onChange={e => setSettings({...settings, shuffleQuestions: e.target.checked})} className="w-5 h-5"/>
+                                            <span>Shuffle Questions</span>
+                                        </label>
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input type="checkbox" checked={settings.shuffleAnswers} onChange={e => setSettings({...settings, shuffleAnswers: e.target.checked})} className="w-5 h-5"/>
+                                            <span>Shuffle Answers</span>
+                                        </label>
+                                    </div>
+                                    
+                                    <button onClick={() => startExam()} className="w-full mt-6 py-4 rounded-xl text-white font-bold text-xl shadow-lg hover:opacity-90 transition-opacity transform hover:scale-[1.02]" style={{ backgroundColor: themeVars.accent }}>
+                                        START EXAM
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col gap-4">
+                                <h2 className="text-2xl font-bold flex items-center gap-2"><svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> Study Techniques Included</h2>
+                                {[
+                                    { t: 'Active Recall', d: 'Answering questions without peeking forces memory retrieval.' },
+                                    { t: 'Spaced Repetition', d: 'Use "Retake Wrong" to reinforce difficult concepts.' },
+                                    { t: 'Interleaving', d: 'Shuffling questions mixes topics for better retention.' },
+                                    { t: 'Feynman Technique', d: 'Rationales explain the "Why" simply and clearly.' },
+                                    { t: 'Elaborative Interrogation', d: 'Hints prompt you to connect facts before answering.' },
+                                    { t: 'Pomodoro', d: 'Use the Timer feature to enforce focused bursts of study.' }
+                                ].map((tech, i) => (
+                                    <div key={i} className="p-4 rounded-xl shadow-sm border opacity-90 border-opacity-20" style={{ backgroundColor: themeVars.card, borderColor: themeVars.text }}>
+                                        <strong className="block mb-1" style={{ color: themeVars.accent }}>{tech.t}</strong>
+                                        <span className="text-sm">{tech.d}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (view === 'playing') {
+                return (
+                    <div className="min-h-screen flex flex-col">
+                        {/* Header */}
+                        <header className="p-4 flex justify-between items-center shadow-md z-10" style={{ backgroundColor: themeVars.card }}>
+                            <div className="flex items-center gap-4">
+                                <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-2 rounded hover:bg-black/10"><IconMenu /></button>
+                                <span className="font-bold text-lg">Question {currentIndex + 1} of {questions.length}</span>
+                            </div>
+                            {renderTimer()}
+                            <div className="flex gap-2">
+                                <button onClick={() => setQuickReviewOpen(true)} className="px-4 py-2 rounded font-semibold text-sm hover:bg-black/10 transition-colors hidden md:block">Quick Review</button>
+                                <button onClick={() => setView('results')} className="px-4 py-2 rounded font-semibold bg-red-500 text-white hover:bg-red-600 transition-colors">End Exam</button>
+                            </div>
+                        </header>
+
+                        <div className="flex flex-1 overflow-hidden relative">
+                            {/* Sidebar Navigator */}
+                            <aside className={`${sidebarOpen ? 'w-64' : 'w-0'} transition-all duration-300 overflow-y-auto border-r shadow-inner`} style={{ backgroundColor: themeVars.bg, borderColor: 'rgba(150,150,150,0.2)' }}>
+                                <div className="p-4 grid grid-cols-5 gap-2">
+                                    {questions.map((q, idx) => {
+                                        let bg = 'bg-gray-300 text-black'; // unanswered
+                                        if (answers[idx] !== undefined) {
+                                            bg = q.options[answers[idx]].isCorrect ? 'bg-green-500 text-white' : 'bg-red-500 text-white';
+                                        } else if (skipped.has(idx)) {
+                                            bg = 'bg-yellow-400 text-black';
+                                        }
+                                        return (
+                                            <button 
+                                                key={idx} 
+                                                onClick={() => jumpToQuestion(idx)}
+                                                className={`relative w-full aspect-square rounded font-bold flex items-center justify-center transition-transform hover:scale-110 ${bg} ${idx === currentIndex ? 'ring-4 ring-offset-2 ring-black' : ''} shadow-sm`}
+                                            >
+                                                {idx + 1}
+                                                {flagged.has(idx) && <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-orange-500 border border-white"></span>}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </aside>
+
+                            {/* Main Question Area */}
+                            <main className="flex-1 overflow-y-auto p-4 md:p-8 flex flex-col items-center">
+                                <div className="w-full max-w-3xl flex flex-col gap-6 pb-20">
+                                    
+                                    {/* Source Label */}
+                                    <div className="self-start px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase shadow-sm" style={{ backgroundColor: themeVars.accent, color: '#fff' }}>
+                                        Lecture: {currentQ.topic}
+                                    </div>
+
+                                    {/* Question Text */}
+                                    <h2 className="text-2xl md:text-3xl font-bold leading-relaxed">{currentQ.text}</h2>
+
+                                    {/* Options */}
+                                    <div className="flex flex-col gap-3">
+                                        {currentQ.options.map((opt, i) => {
+                                            const isSelected = answers[currentIndex] === i;
+                                            let styleClass = "border-2 opacity-90 cursor-pointer hover:opacity-100";
+                                            let indicator = OPTION_STYLES[settings.optionStyle][i];
+                                            
+                                            if (isAnswered) {
+                                                styleClass = "border-2 opacity-50 cursor-not-allowed"; // default
+                                                if (opt.isCorrect) styleClass = "border-green-500 bg-green-100 text-green-900 shadow-lg scale-[1.01] opacity-100 font-bold z-10";
+                                                else if (isSelected) styleClass = "border-red-500 bg-red-100 text-red-900 opacity-100";
+                                            } else if (isSelected) {
+                                                styleClass = "border-black shadow-md scale-[1.01]";
+                                            } else {
+                                                styleClass += ` border-[${themeVars.text}] border-opacity-20`;
+                                            }
+
+                                            return (
+                                                <div 
+                                                    key={i} 
+                                                    onClick={() => handleAnswer(i)}
+                                                    className={`p-4 md:p-6 rounded-xl transition-all flex items-center gap-4 ${styleClass}`}
+                                                    style={{ backgroundColor: !isAnswered ? themeVars.card : undefined }}
+                                                >
+                                                    {indicator && <span className="text-lg font-bold w-8 text-center">{indicator}.</span>}
+                                                    <span className="flex-1 text-lg">{opt.text}</span>
+                                                    {isAnswered && opt.isCorrect && <IconCheck className="text-green-600 w-8 h-8" />}
+                                                    {isAnswered && isSelected && !opt.isCorrect && <IconX className="text-red-600 w-8 h-8" />}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Feedback / Rationale */}
+                                    {isAnswered && (
+                                        <div className="mt-4 p-6 rounded-xl border-l-8 border-blue-500 shadow-md animate-[fadeIn_0.5s_ease-out]" style={{ backgroundColor: themeVars.card }}>
+                                            <h3 className="font-bold text-xl mb-2 flex items-center gap-2">Rationale</h3>
+                                            <p className="text-lg">{currentQ.rationale}</p>
+                                        </div>
+                                    )}
+
+                                    {/* Hint */}
+                                    {showHint && !isAnswered && settings.mode !== 'comprehensive' && (
+                                        <div className="mt-2 p-4 rounded-xl border-l-4 border-yellow-400 bg-yellow-50 text-yellow-900 shadow-sm flex gap-3 animate-[fadeIn_0.3s_ease-out]">
+                                            <IconHint />
+                                            <span><strong>Hint:</strong> {currentQ.hint}</span>
+                                        </div>
+                                    )}
+
+                                    {/* Controls */}
+                                    <div className="flex flex-wrap gap-4 mt-8 justify-between items-center border-t pt-6" style={{ borderColor: 'rgba(150,150,150,0.2)' }}>
+                                        <div className="flex gap-2">
+                                            <button onClick={handleFlag} className={`flex items-center gap-2 px-4 py-2 rounded-lg font-semibold transition-colors ${flagged.has(currentIndex) ? 'bg-orange-100 text-orange-700 border-orange-500 border' : 'bg-black/5 hover:bg-black/10'}`}>
+                                                <IconFlag filled={flagged.has(currentIndex)} /> Flag <span className="hidden md:inline">(F)</span>
+                                            </button>
+                                            {settings.mode !== 'comprehensive' && !showHint && !isAnswered && (
+                                                <button onClick={() => setShowHint(true)} className="flex items-center gap-2 px-4 py-2 rounded-lg font-semibold bg-black/5 hover:bg-black/10 transition-colors">
+                                                    <IconHint /> Hint <span className="hidden md:inline">(H)</span>
+                                                </button>
+                                            )}
+                                            {!isAnswered && (
+                                                <button onClick={handleSkip} className="flex items-center gap-2 px-4 py-2 rounded-lg font-semibold bg-black/5 hover:bg-black/10 transition-colors text-yellow-600">
+                                                    <IconSkip /> Skip <span className="hidden md:inline">(S)</span>
+                                                </button>
+                                            )}
+                                        </div>
+                                        
+                                        <button 
+                                            onClick={handleNext} 
+                                            disabled={!isAnswered && !skipped.has(currentIndex) && settings.mode !== 'comprehensive'} // Force answer in easy if not skipped
+                                            className={`px-8 py-3 rounded-xl font-bold text-lg text-white shadow-md transition-transform hover:scale-105 ${(isAnswered || skipped.has(currentIndex) || settings.mode === 'comprehensive') ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-400 cursor-not-allowed'}`}
+                                            style={{ backgroundColor: (isAnswered || skipped.has(currentIndex) || settings.mode === 'comprehensive') ? themeVars.accent : undefined }}
+                                        >
+                                            {currentIndex === questions.length - 1 ? 'Finish Exam' : 'Next Question ➔'}
+                                        </button>
+                                    </div>
+                                </div>
+                            </main>
+                        </div>
+
+                        {/* Quick Review Modal */}
+                        {quickReviewOpen && (
+                            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                                <div className="w-full max-w-4xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]" style={{ backgroundColor: themeVars.bg }}>
+                                    <div className="p-4 border-b flex justify-between items-center" style={{ borderColor: 'rgba(150,150,150,0.2)' }}>
+                                        <h2 className="text-2xl font-bold">Quick Review</h2>
+                                        <button onClick={() => setQuickReviewOpen(false)} className="p-2 rounded-full hover:bg-black/10"><IconX/></button>
+                                    </div>
+                                    <div className="p-4 flex gap-2 overflow-x-auto border-b" style={{ borderColor: 'rgba(150,150,150,0.2)' }}>
+                                        {['all', 'flagged', 'wrong', 'skipped'].map(f => (
+                                            <button 
+                                                key={f} 
+                                                onClick={() => setQuickReviewFilter(f)}
+                                                className={`px-4 py-1 rounded-full font-semibold capitalize ${quickReviewFilter === f ? 'text-white' : 'bg-black/5'}`}
+                                                style={{ backgroundColor: quickReviewFilter === f ? themeVars.accent : undefined }}
+                                            >
+                                                {f}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="p-4 overflow-y-auto flex-1 flex flex-col gap-2">
+                                        {questions.map((q, idx) => {
+                                            const ansIdx = answers[idx];
+                                            const isCorrect = ansIdx !== undefined ? q.options[ansIdx].isCorrect : null;
+                                            const isFlagged = flagged.has(idx);
+                                            const isSkip = skipped.has(idx);
+
+                                            if (quickReviewFilter === 'flagged' && !isFlagged) return null;
+                                            if (quickReviewFilter === 'wrong' && (isCorrect === true || isCorrect === null)) return null;
+                                            if (quickReviewFilter === 'skipped' && !isSkip) return null;
+
+                                            let statusColor = 'text-gray-500';
+                                            if (isCorrect === true) statusColor = 'text-green-500 font-bold';
+                                            if (isCorrect === false) statusColor = 'text-red-500 font-bold';
+                                            if (isSkip) statusColor = 'text-yellow-600 font-bold';
+
+                                            return (
+                                                <div key={idx} onClick={() => jumpToQuestion(idx)} className="p-3 rounded-lg border flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow bg-opacity-50" style={{ backgroundColor: themeVars.card, borderColor: 'rgba(150,150,150,0.2)' }}>
+                                                    <div className="flex items-center gap-3">
+                                                        <span className={`w-8 h-8 rounded-full flex items-center justify-center bg-black/10 font-bold ${statusColor}`}>{idx + 1}</span>
+                                                        <span className="truncate max-w-md">{q.text}</span>
+                                                    </div>
+                                                    <div className="flex items-center gap-2">
+                                                        {isFlagged && <IconFlag className="text-orange-500" filled />}
+                                                        <span className={statusColor}>
+                                                            {isCorrect === true ? 'Correct' : isCorrect === false ? 'Wrong' : isSkip ? 'Skipped' : 'Unanswered'}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            }
+
+            if (view === 'results') {
+                const stats = getScoreData();
+                const wrongQs = questions.filter((q, idx) => answers[idx] !== undefined && !q.options[answers[idx]].isCorrect);
+                
+                // Topic Breakdown
+                const topicStats = {};
+                questions.forEach((q, idx) => {
+                    if (!topicStats[q.topic]) topicStats[q.topic] = { total: 0, correct: 0 };
+                    topicStats[q.topic].total++;
+                    if (answers[idx] !== undefined && q.options[answers[idx]].isCorrect) {
+                        topicStats[q.topic].correct++;
+                    }
+                });
+
+                // Simple SVG Ring
+                const radius = 60;
+                const circumference = 2 * Math.PI * radius;
+                const strokeDashoffset = circumference - (stats.percent / 100) * circumference;
+                const ringColor = stats.percent >= 80 ? '#10b981' : stats.percent >= 60 ? '#f59e0b' : '#ef4444';
+
+                return (
+                    <div className="min-h-screen p-4 md:p-8 flex flex-col items-center">
+                        <div className="w-full max-w-4xl p-8 rounded-3xl shadow-2xl flex flex-col items-center gap-8" style={{ backgroundColor: themeVars.card }}>
+                            <h1 className="text-4xl font-extrabold text-center">Exam Results</h1>
+                            
+                            {/* Score Ring */}
+                            <div className="relative w-48 h-48 flex items-center justify-center">
+                                <svg className="transform -rotate-90 w-full h-full">
+                                    <circle cx="96" cy="96" r={radius} stroke="currentColor" strokeWidth="12" fill="transparent" className="opacity-20" />
+                                    <circle cx="96" cy="96" r={radius} stroke={ringColor} strokeWidth="12" fill="transparent" 
+                                            strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} className="transition-all duration-1000 ease-out" />
+                                </svg>
+                                <div className="absolute flex flex-col items-center">
+                                    <span className="text-4xl font-black">{stats.percent}%</span>
+                                    <span className="text-sm opacity-80">Score</span>
+                                </div>
+                            </div>
+
+                            <div className="flex gap-8 text-center text-lg">
+                                <div><strong className="block text-3xl text-green-500">{stats.correct}</strong> Correct</div>
+                                <div><strong className="block text-3xl text-red-500">{stats.wrong}</strong> Wrong</div>
+                                <div><strong className="block text-3xl text-gray-500">{stats.unans}</strong> Unanswered</div>
+                            </div>
+
+                            {/* Topic Breakdown */}
+                            <div className="w-full mt-6">
+                                <h3 className="text-xl font-bold mb-4">Performance by Topic</h3>
+                                <div className="space-y-4">
+                                    {Object.entries(topicStats).map(([topic, data], i) => {
+                                        const pct = Math.round((data.correct / data.total) * 100);
+                                        return (
+                                            <div key={i}>
+                                                <div className="flex justify-between text-sm font-semibold mb-1">
+                                                    <span>{topic}</span>
+                                                    <span>{data.correct} / {data.total} ({pct}%)</span>
+                                                </div>
+                                                <div className="w-full h-3 rounded-full bg-black/10 overflow-hidden">
+                                                    <div className="h-full rounded-full bg-blue-500 transition-all duration-1000" style={{ width: `${pct}%`, backgroundColor: themeVars.accent }}></div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Actions */}
+                            <div className="flex gap-4 w-full mt-8">
+                                {wrongQs.length > 0 && (
+                                    <button onClick={retakeWrong} className="flex-1 py-4 rounded-xl font-bold text-white shadow-lg transform hover:scale-105 transition-transform" style={{ backgroundColor: themeVars.accent }}>
+                                        Retake Wrong ({wrongQs.length})
+                                    </button>
+                                )}
+                                <button onClick={() => setView('settings')} className="flex-1 py-4 rounded-xl font-bold border-2 border-current hover:bg-black/5 transition-colors">
+                                    Back to Home
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Incorrect Review */}
+                        {wrongQs.length > 0 && (
+                            <div className="w-full max-w-4xl mt-12 flex flex-col gap-6 pb-20">
+                                <h2 className="text-2xl font-bold border-b-2 pb-2">Review Incorrect Answers</h2>
+                                {questions.map((q, idx) => {
+                                    const ansIdx = answers[idx];
+                                    if (ansIdx === undefined || q.options[ansIdx].isCorrect) return null;
+                                    const correctOpt = q.options.find(o => o.isCorrect);
+                                    
+                                    return (
+                                        <div key={idx} className="p-6 rounded-xl shadow-md border-l-8 border-red-500" style={{ backgroundColor: themeVars.card }}>
+                                            <div className="text-sm font-bold opacity-70 mb-2 uppercase tracking-wide">{q.topic}</div>
+                                            <h3 className="text-xl font-semibold mb-4">{q.text}</h3>
+                                            <div className="mb-2 text-red-600 line-through"><strong>You selected:</strong> {q.options[ansIdx].text}</div>
+                                            <div className="mb-4 text-green-600"><strong>Correct Answer:</strong> {correctOpt.text}</div>
+                                            <div className="p-4 rounded bg-black/5">
+                                                <strong>Rationale:</strong> {q.rationale}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                );
+            }
+            return null;
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
